@@ -63,6 +63,8 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^5.0.0
   flutter_launcher_icons: ^0.14.4
+  # test/premium_test.dart で偽のストア（InAppPurchasePlatform）に差し替えるため。
+  in_app_purchase_platform_interface: ^1.4.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

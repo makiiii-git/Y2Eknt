@@ -51,11 +51,14 @@ class PremiumManager {
     } catch (_) {}
   }
 
+  static bool _isOwnedPremium(PurchaseDetails purchase) =>
+      purchase.productID == productId &&
+      (purchase.status == PurchaseStatus.purchased ||
+          purchase.status == PurchaseStatus.restored);
+
   Future<void> _onPurchaseUpdated(List<PurchaseDetails> purchases) async {
     for (final purchase in purchases) {
-      final owned = purchase.status == PurchaseStatus.purchased ||
-          purchase.status == PurchaseStatus.restored;
-      if (purchase.productID == productId && owned) {
+      if (_isOwnedPremium(purchase)) {
         await _setPremium(true);
       }
       if (purchase.pendingCompletePurchase) {
@@ -104,16 +107,31 @@ class PremiumManager {
   }
 
   /// 機種変更・再インストール時の購入復元。
+  ///
+  /// 復元結果は restorePurchases() の完了後に purchaseStream 経由で非同期に
+  /// 届くため、その通知を待ってから反映する。戻った時点で [isPremium] は
+  /// 復元結果を反映済み。失敗時はエラーメッセージを返す。
   Future<String?> restore() async {
     try {
       final iap = InAppPurchase.instance;
       if (!await iap.isAvailable()) {
         return 'ストアに接続できませんでした';
       }
+      // restorePurchases() より先に購読しておかないと通知を取り逃す
+      final result = iap.purchaseStream.first
+          .timeout(_restoreTimeout)
+          .then<List<PurchaseDetails>?>((p) => p, onError: (_) => null);
       await iap.restorePurchases();
+      final purchases = await result;
+      if (purchases == null) {
+        return 'ストアから応答がありませんでした。しばらくしてから再度お試しください';
+      }
+      if (purchases.any(_isOwnedPremium)) await _setPremium(true);
       return null;
     } catch (e) {
       return '復元に失敗しました: $e';
     }
   }
+
+  static const _restoreTimeout = Duration(seconds: 15);
 }
